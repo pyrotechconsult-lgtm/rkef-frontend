@@ -1,0 +1,7 @@
+// Every call in public/api.js must exist in the backend's published OpenAPI document.
+import assert from "node:assert/strict"; import { readFile } from "node:fs/promises"; import test from "node:test";
+const spec = JSON.parse(await readFile(new URL("./openapi.json", import.meta.url))); const src = await readFile(new URL("../public/api.js", import.meta.url), "utf8");
+const calls = [...src.matchAll(/\b(get|post)\((`[^`]+`|"[^"]+")/g)].map(m => [m[1], m[2].slice(1, -1).replace(/\$\{q\([^`]*$/, "").replace(/\$\{[^}]+\}/g, "{}")]).concat([...src.matchAll(/call\("(GET|POST)", (`[^`]+`|"[^"]+")/g)].map(m => [m[1].toLowerCase(), m[2].slice(1, -1).replace(/\$\{q\([^`]*$/, "").replace(/\$\{[^}]+\}/g, "{}")]));
+test("api.js calls exist in OpenAPI", () => { assert.ok(calls.length > 20, `only ${calls.length} calls found`); const paths = Object.entries(spec.paths).map(([p, v]) => [p.replace(/\{[^}]+\}/g, "{}"), Object.keys(v)]); for (const [m, p] of calls) assert.ok(paths.some(([q, ms]) => q === p && ms.includes(m)), `${m.toUpperCase()} ${p} is not in the API`); });
+test("no path can write to equipment", () => { for (const p of Object.keys(spec.paths)) assert.doesNotMatch(p, /plc|opcua|actuat|write|setpoint|command/i); });
+test("reference request fields match the schema", () => { const f = Object.keys(spec.components.schemas.SimRequest.properties).sort(); assert.deepEqual(f, ["carbon_tph", "ef_mw", "fe_pct", "flux_tph", "hybrid", "kiln_mw", "moisture_pct", "ni_pct", "product", "stale", "wet_tph"]); });
